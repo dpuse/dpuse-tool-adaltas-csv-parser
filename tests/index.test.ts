@@ -2,15 +2,50 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // ── Local Framework
+import { constructTextDecoder } from '@dpuse/dpuse-shared';
 import { Tool } from '@/index';
-import type { ParsedRecordsChunk, ParseStreamOptions, ParseStreamSummary, ValueDelimiterId } from '@dpuse/dpuse-shared';
+import type { ParsedRecordsChunk, ParseStreamOptions, ParseStreamSummary, ToolConfig, ValueDelimiterId } from '@dpuse/dpuse-shared';
+
+// ── Mocks ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// The shared decoder runs as it is, except for 'cp850'. The browser cannot read that encoding, so the shared decoder would
+// load the decoder tool from the network. A stand-in decoder is returned instead, in which 0x82 is 'é'.
+vi.mock('@dpuse/dpuse-shared', async (importOriginal) => {
+    const original = await importOriginal<typeof import('@dpuse/dpuse-shared')>();
+    const decode = (input?: Uint8Array): string => Array.from(input ?? [], (byte) => (byte === 0x82 ? 'é' : String.fromCodePoint(byte))).join('');
+    const constructTextDecoder: typeof original.constructTextDecoder = (encodingId, toolConfigs) =>
+        encodingId === 'cp850' ? Promise.resolve({ decode, encoding: 'cp850' }) : original.constructTextDecoder(encodingId, toolConfigs);
+    return { ...original, constructTextDecoder: vi.fn(constructTextDecoder) };
+});
+
+// ── Constants ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// Only read by 'loadTool', which these tests never reach.
+const TOOL_CONFIGS: ToolConfig[] = [
+    {
+        description: {},
+        firstCreatedAt: null,
+        icon: null,
+        iconDark: null,
+        id: 'dpuse-tool-iconv-lite-decoder',
+        label: {},
+        lastUpdatedAt: null,
+        status: null,
+        statusId: null,
+        typeId: 'tool',
+        vendorAccountURL: null,
+        vendorDocumentationURL: null,
+        vendorHomeURL: null,
+        version: '1.0.0'
+    }
+];
 
 // ── Tests ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 // The preview's text as the bytes the parser is given, in UTF-8 unless a test says otherwise.
 function parsePreview(text: string | Uint8Array, valueDelimiterIds: ValueDelimiterId[], isComplete = false, encodingId = 'utf-8'): ReturnType<Tool['parsePreview']> {
     const bytes = typeof text === 'string' ? new TextEncoder().encode(text) : text;
-    return new Tool().parsePreview(bytes, { dataFormatId: 'dtv', encodingId, isComplete, valueDelimiterIds });
+    return new Tool(TOOL_CONFIGS).parsePreview(bytes, { dataFormatId: 'dtv', encodingId, isComplete, valueDelimiterIds });
 }
 
 function streamOf(content: string | Uint8Array): ReadableStream<Uint8Array> {
@@ -28,7 +63,7 @@ function buildStreamOptions(overrides: Partial<ParseStreamOptions> = {}): ParseS
 
 // Reads a parse through, keeping each chunk and the summary it ends with.
 async function readParse(stream: ReadableStream<Uint8Array>, options: ParseStreamOptions): Promise<{ chunks: ParsedRecordsChunk[]; summary: ParseStreamSummary }> {
-    const parsing = new Tool().parseStream(stream, options);
+    const parsing = new Tool(TOOL_CONFIGS).parseStream(stream, options);
     const chunks: ParsedRecordsChunk[] = [];
     let result = await parsing.next();
     while (result.done !== true) {
@@ -43,6 +78,13 @@ describe('Tool', () => {
         it('decodes the preview with the encoding it was read in, as parseStream does', async () => {
             const result = await parsePreview(new Uint8Array([0x63, 0x61, 0x66, 0xe9, 0x2c, 0x31, 0x0a]), [','], true, 'windows-1252'); // 'café,1' in windows-1252.
 
+            expect(result.parsedRecords).toEqual([['café', '1']]);
+        });
+
+        it('decodes a preview in an encoding the browser cannot read with the shared decoder, handing it the tool configs', async () => {
+            const result = await parsePreview(new Uint8Array([0x63, 0x61, 0x66, 0x82, 0x2c, 0x31, 0x0a]), [','], true, 'cp850'); // 'café,1' in cp850.
+
+            expect(constructTextDecoder).toHaveBeenLastCalledWith('cp850', TOOL_CONFIGS);
             expect(result.parsedRecords).toEqual([['café', '1']]);
         });
 
@@ -259,6 +301,15 @@ describe('Tool', () => {
             expect(chunks.map((chunk) => chunk.records)).toEqual([[['café', '1']]]);
         });
 
+        it('decodes an encoding the browser cannot read with the shared decoder, handing it the tool configs', async () => {
+            const cp850Bytes = new Uint8Array([0x63, 0x61, 0x66, 0x82, 0x2c, 0x31, 0x0a]); // 'café,1' and a line break.
+
+            const { chunks } = await readParse(streamOf(cp850Bytes), buildStreamOptions({ chunkSize: 10, encodingId: 'cp850' }));
+
+            expect(constructTextDecoder).toHaveBeenLastCalledWith('cp850', TOOL_CONFIGS);
+            expect(chunks.map((chunk) => chunk.records)).toEqual([[['café', '1']]]);
+        });
+
         it('counts records with a different number of values rather than failing, so an audit can report them', async () => {
             const { summary } = await readParse(streamOf('a,b\n1,2,3\n4,5\n'), buildStreamOptions());
 
@@ -270,7 +321,7 @@ describe('Tool', () => {
             const pull = vi.fn((controller: ReadableStreamDefaultController<Uint8Array>) => {
                 controller.enqueue(encoder.encode('1\n2\n'));
             });
-            const parsing = new Tool().parseStream(new ReadableStream<Uint8Array>({ pull }, { highWaterMark: 0 }), buildStreamOptions({ chunkSize: 2 }));
+            const parsing = new Tool(TOOL_CONFIGS).parseStream(new ReadableStream<Uint8Array>({ pull }, { highWaterMark: 0 }), buildStreamOptions({ chunkSize: 2 }));
 
             await parsing.next();
             const pullCount = pull.mock.calls.length;
@@ -289,7 +340,7 @@ describe('Tool', () => {
                 cancel
             });
 
-            const parsing = new Tool().parseStream(stream, buildStreamOptions({ chunkSize: 1 }));
+            const parsing = new Tool(TOOL_CONFIGS).parseStream(stream, buildStreamOptions({ chunkSize: 1 }));
             for await (const chunk of parsing) {
                 expect(chunk.records).toEqual([['a']]);
                 break; // Stops after the first chunk, as a store does when its write fails.
@@ -327,7 +378,7 @@ describe('Tool', () => {
                 cancel
             });
             const abortController = new AbortController();
-            const parsing = new Tool().parseStream(stream, buildStreamOptions({ abortSignal: abortController.signal, chunkSize: 1 }));
+            const parsing = new Tool(TOOL_CONFIGS).parseStream(stream, buildStreamOptions({ abortSignal: abortController.signal, chunkSize: 1 }));
 
             await parsing.next();
             abortController.abort(new Error('Stopped.'));

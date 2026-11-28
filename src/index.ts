@@ -3,7 +3,7 @@ import { type InfoField, type Options, parse, type Parser } from 'csv-parse/brow
 export type { Options, Parser } from 'csv-parse/browser/esm';
 
 // ── DPUse Framework
-import { getValueDelimiterCharacter, ignoreErrors, parseDelimitedPreview, resolveDecoderId } from '@dpuse/dpuse-shared';
+import { constructTextDecoder, getValueDelimiterCharacter, ignoreErrors, parseDelimitedPreview } from '@dpuse/dpuse-shared';
 import type {
     ParsedRecord,
     ParsedRecordsChunk,
@@ -13,6 +13,7 @@ import type {
     ParseStreamOptions,
     ParseStreamSummary,
     SampleIssue,
+    ToolConfig,
     ValueDelimiterId
 } from '@dpuse/dpuse-shared';
 
@@ -84,6 +85,12 @@ const DEFAULT_RECORD_BUFFER_SIZE = 10_000;
 // ── Tools ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export class Tool implements ParserInterface {
+    private readonly toolConfigs;
+
+    constructor(toolConfigs: ToolConfig[]) {
+        this.toolConfigs = toolConfigs;
+    }
+
     /**
      * Parse stream. Reads delimited text from the stream. The caller owns the stream and its fetch, so a failed fetch is
      * the caller's to report. Aborting the signal stops the read and rejects with the signal's reason.
@@ -106,7 +113,7 @@ export class Tool implements ParserInterface {
         options.abortSignal.addEventListener('abort', cancelRead, { once: true });
 
         try {
-            const decoder = new TextDecoder(resolveDecoderId(options.encodingId));
+            const decoder = await constructTextDecoder(options.encodingId, this.toolConfigs);
             let byteCount = 0;
             let hasWrittenText = false;
             let result = await reader.read();
@@ -150,7 +157,8 @@ export class Tool implements ParserInterface {
      */
     async parsePreview(bytes: Uint8Array, options: ParsePreviewOptions): Promise<ParsePreviewResult> {
         // The choice of delimiter is shared, so every parser makes it the same way.
-        return await parseDelimitedPreview(bytes, options, ({ text }, delimiter, isComplete) => parseTextWithDelimiter(text, delimiter, isComplete));
+        const decoder = await constructTextDecoder(options.encodingId, this.toolConfigs);
+        return await parseDelimitedPreview(bytes, options, decoder, ({ text }, delimiter, isComplete) => parseTextWithDelimiter(text, delimiter, isComplete));
     }
 }
 
