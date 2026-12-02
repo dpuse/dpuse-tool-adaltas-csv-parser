@@ -105,7 +105,7 @@ export class Tool implements ParserInterface {
         let lastEndLineNumber = 0; // The line the last record, read or skipped, ends on.
         const skipRecord = (error: ParseError | undefined): void => {
             if (error == null) return;
-            addIssue(constructParseIssue(error, lastEndLineNumber + 1));
+            addIssue(constructParseIssue(error, lastEndLineNumber + 1, true));
             if (error.code === 'CSV_INVALID_CLOSING_QUOTE') return; // The parser still holds the quote open, so its record has not ended.
             if (error.lines != null) lastEndLineNumber = error.lines;
         };
@@ -270,9 +270,9 @@ function parseTextWithDelimiter(text: string, delimiter: ValueDelimiterId, isCom
         const issues: SampleIssue[] = [];
         const records: ParsedRecord[] = [];
         let lastEndLineNumber = 0; // The line the last record, read or skipped, ends on.
-        const addIssue = (error: ParseError | undefined): void => {
+        const addIssue = (error: ParseError | undefined, isRecordSkipped: boolean): void => {
             if (error == null || (!isComplete && error.code === 'CSV_QUOTE_NOT_CLOSED')) return;
-            issues.push(constructParseIssue(error, lastEndLineNumber + 1));
+            issues.push(constructParseIssue(error, lastEndLineNumber + 1, isRecordSkipped));
             if (error.code === 'CSV_INVALID_CLOSING_QUOTE') return; // The parser still holds the quote open, so its record has not ended.
             if (error.lines != null) lastEndLineNumber = error.lines;
         };
@@ -282,7 +282,7 @@ function parseTextWithDelimiter(text: string, delimiter: ValueDelimiterId, isCom
             delimiter: getValueDelimiterCharacter(delimiter),
             info: true,
             on_skip: (error): undefined => {
-                addIssue(error);
+                addIssue(error, true);
             },
             relax_column_count: true,
             skip_records_with_error: true
@@ -293,7 +293,7 @@ function parseTextWithDelimiter(text: string, delimiter: ValueDelimiterId, isCom
         });
         // Only an error the parser cannot skip past, such as a bad option, ends here.
         parser.on('error', (error: ParseError) => {
-            addIssue(error);
+            addIssue(error, false);
             resolve({ issues, records });
         });
         parser.on('end', () => {
@@ -305,8 +305,10 @@ function parseTextWithDelimiter(text: string, delimiter: ValueDelimiterId, isCom
 }
 
 // Everything the parser says about where the problem is. It counts fields from 0 and records already read, so both are
-// moved on by one. An invalid closing quote names the character it met only in its message.
-function constructParseIssue(error: ParseError, startLineNumber: number): SampleIssue {
+// moved on by one. An invalid closing quote names the character it met only in its message. A record the parser skipped
+// is a warning, because the records after it are still read. A quote never closed is an error, because it takes in the
+// rest of the text, as is anything the parser could not skip past.
+function constructParseIssue(error: ParseError, startLineNumber: number, isRecordSkipped: boolean): SampleIssue {
     const endLineNumber = error.lines;
     const closingQuoteCharacter = error.code === 'CSV_INVALID_CLOSING_QUOTE' ? /got "(.*?)" at line/u.exec(error.message)?.[1] : undefined;
     const value = typeof error.field === 'string' ? error.field : closingQuoteCharacter;
@@ -317,7 +319,7 @@ function constructParseIssue(error: ParseError, startLineNumber: number): Sample
         lineNumber: endLineNumber == null ? undefined : Math.min(startLineNumber, endLineNumber),
         message: error.message,
         recordNumber: error.records == null ? undefined : error.records + 1,
-        severityId: 'error',
+        severityId: isRecordSkipped && error.code !== 'CSV_QUOTE_NOT_CLOSED' ? 'warning' : 'error',
         value: value != null && value.length > MAX_ISSUE_VALUE_LENGTH ? `${value.slice(0, MAX_ISSUE_VALUE_LENGTH)}…` : value
     };
 }

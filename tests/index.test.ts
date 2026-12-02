@@ -137,7 +137,7 @@ describe('Tool', () => {
             const result = await parsePreview('a,b\nab"c,1\n', [',', ';']);
 
             expect(result.issues).toHaveLength(1);
-            expect(result.issues[0]).toMatchObject({ id: 'INVALID_OPENING_QUOTE', lineNumber: 2, severityId: 'error' });
+            expect(result.issues[0]).toMatchObject({ id: 'INVALID_OPENING_QUOTE', lineNumber: 2, severityId: 'warning' });
             expect(result.issues[0]?.message).toMatch(/Invalid Opening Quote/);
             expect(result.parsedRecords).toEqual([['a', 'b']]);
         });
@@ -246,7 +246,7 @@ describe('Tool', () => {
             ]);
             expect(summary).toMatchObject({ issueCount: 1, lineCount: 4, recordCount: 2 });
             expect(summary.issues).toEqual([
-                expect.objectContaining({ fieldNumber: 1, id: 'INVALID_OPENING_QUOTE', lineNumber: 2, recordNumber: 2, severityId: 'error', value: 'ab' })
+                expect.objectContaining({ fieldNumber: 1, id: 'INVALID_OPENING_QUOTE', lineNumber: 2, recordNumber: 2, severityId: 'warning', value: 'ab' })
             ]);
         });
 
