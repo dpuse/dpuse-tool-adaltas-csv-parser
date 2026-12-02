@@ -3,7 +3,8 @@ import { type InfoField, type Options, parse, type Parser } from 'csv-parse/brow
 export type { Options, Parser } from 'csv-parse/browser/esm';
 
 // ── DPUse Framework
-import { constructTextDecoder, getValueDelimiterCharacter, ignoreErrors, parseDelimitedPreview } from '@dpuse/dpuse-shared';
+import { constructIssueCollector, constructTextDecoder, countReplacementCharacters } from '@dpuse/dpuse-shared';
+import { getValueDelimiterCharacter, ignoreErrors, parseDelimitedPreview } from '@dpuse/dpuse-shared';
 import type {
     ParsedRecord,
     ParsedRecordsChunk,
@@ -93,16 +94,34 @@ export class Tool implements ParserInterface {
 
     /**
      * Parse stream. Reads delimited text from the stream. The caller owns the stream and its fetch, so a failed fetch is
-     * the caller's to report. Aborting the signal stops the read and rejects with the signal's reason.
+     * the caller's to report. Aborting the signal stops the read and rejects with the signal's reason. A record the
+     * parser cannot read is skipped and reported as an issue in the summary, as 'parsePreview' does, so one bad record
+     * does not stop the read. Each record says the line it ends on, so an issue can say where its record starts.
      */
     async *parseStream(stream: ReadableStream<Uint8Array>, options: ParseStreamOptions): AsyncGenerator<ParsedRecordsChunk, ParseStreamSummary, undefined> {
         options.abortSignal.throwIfAborted();
         const recordsPerChunk = Math.max(1, Math.floor(options.chunkSize ?? DEFAULT_RECORD_BUFFER_SIZE));
+        const { addIssue, summariseIssues } = constructIssueCollector();
+        let lastEndLineNumber = 0; // The line the last record, read or skipped, ends on.
+        const skipRecord = (error: ParseError | undefined): void => {
+            if (error == null) return;
+            addIssue(constructParseIssue(error, lastEndLineNumber + 1));
+            if (error.code === 'CSV_INVALID_CLOSING_QUOTE') return; // The parser still holds the quote open, so its record has not ended.
+            if (error.lines != null) lastEndLineNumber = error.lines;
+        };
         const parser = parse({
             ...DEFAULT_OPTIONS,
             cast: castValue,
             delimiter: getValueDelimiterCharacter(options.valueDelimiterId),
-            relax_column_count: true
+            on_record: (record, context) => {
+                lastEndLineNumber = context.lines;
+                return record;
+            },
+            on_skip: (error): undefined => {
+                skipRecord(error);
+            },
+            relax_column_count: true,
+            skip_records_with_error: true
         });
         const output = collectParserOutput(parser);
         const reader = stream.getReader();
@@ -116,6 +135,7 @@ export class Tool implements ParserInterface {
             const decoder = await constructTextDecoder(options.encodingId, this.toolConfigs);
             let byteCount = 0;
             let hasWrittenText = false;
+            let replacementCharacterCount = 0;
             let result = await reader.read();
             while (!result.done) {
                 byteCount += result.value.length;
@@ -124,6 +144,7 @@ export class Tool implements ParserInterface {
                     const decodedSlice = decoder.decode(result.value.subarray(sliceStart, sliceStart + MAX_SLICE_BYTE_COUNT), { stream: true });
                     if (decodedSlice.length === 0) continue;
                     hasWrittenText = true;
+                    replacementCharacterCount += countReplacementCharacters(decodedSlice);
                     if (!parser.write(decodedSlice) && output.error == null) await waitForParser(parser, 'drain'); // The parser's buffer is full, so the read waits until it empties.
                     yield* takeChunks(output, recordsPerChunk, options.abortSignal, false);
                 }
@@ -135,14 +156,27 @@ export class Tool implements ParserInterface {
             if (finalText.length > 0) {
                 parser.write(finalText);
                 hasWrittenText = true;
+                replacementCharacterCount += countReplacementCharacters(finalText);
             }
             // 'csv-parse' fails when it is ended with nothing written, with '"listener" argument must be a function'. A
             // stream with no text is summarised here instead, and its parser is dropped without being ended.
-            if (!hasWrittenText) return { byteCount, commentLineCount: 0, emptyLineCount: 0, lineCount: 0, nonUniformRecordCount: 0, recordCount: 0 };
+            if (!hasWrittenText) {
+                return {
+                    byteCount,
+                    commentLineCount: 0,
+                    emptyLineCount: 0,
+                    issueCount: 0,
+                    issues: [],
+                    lineCount: 0,
+                    nonUniformRecordCount: 0,
+                    recordCount: 0,
+                    replacementCharacterCount: 0
+                };
+            }
             parser.end();
             if (output.error == null) await waitForParser(parser, 'end');
             yield* takeChunks(output, recordsPerChunk, options.abortSignal, true);
-            return constructSummary(parser);
+            return { ...constructSummary(parser), ...summariseIssues(), replacementCharacterCount };
         } finally {
             options.abortSignal.removeEventListener('abort', cancelRead);
             parser.removeAllListeners();
@@ -211,8 +245,8 @@ function waitForParser(parser: Parser, eventName: 'drain' | 'end'): Promise<void
     });
 }
 
-/** Construct summary. */
-function constructSummary(parser: Parser | undefined): ParseStreamSummary {
+/** Construct summary. The caller adds the issues and unreadable characters, which the parser does not count. */
+function constructSummary(parser: Parser | undefined): Omit<ParseStreamSummary, 'issueCount' | 'issues' | 'replacementCharacterCount'> {
     return {
         byteCount: parser?.info.bytes ?? -1,
         commentLineCount: parser?.info.comment_lines ?? -1,

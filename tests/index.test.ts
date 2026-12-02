@@ -237,8 +237,50 @@ describe('Tool', () => {
     });
 
     describe('parseStream', () => {
-        it('stops with the parse error when a value holds a stray quote', async () => {
-            await expect(readParse(streamOf('a,b\nab"c,1\n'), buildStreamOptions({ chunkSize: 10 }))).rejects.toThrow(/Invalid Opening Quote/);
+        it('skips a record with a stray quote and reports it with its line, value and record, then reads on', async () => {
+            const { chunks, summary } = await readParse(streamOf('a,b\nab"c,1\n2,ok\n'), buildStreamOptions({ chunkSize: 10 }));
+
+            expect(chunks.flatMap((chunk) => chunk.records)).toEqual([
+                ['a', 'b'],
+                ['2', 'ok']
+            ]);
+            expect(summary).toMatchObject({ issueCount: 1, lineCount: 4, recordCount: 2 });
+            expect(summary.issues).toEqual([
+                expect.objectContaining({ fieldNumber: 1, id: 'INVALID_OPENING_QUOTE', lineNumber: 2, recordNumber: 2, severityId: 'error', value: 'ab' })
+            ]);
+        });
+
+        it('reports a quote that is never closed from the line its record starts on to the end of the text', async () => {
+            const { chunks, summary } = await readParse(streamOf('a,b\n1,"x\n2,ok\n'), buildStreamOptions());
+
+            expect(chunks.flatMap((chunk) => chunk.records)).toEqual([['a', 'b']]);
+            expect(summary.issues).toEqual([expect.objectContaining({ id: 'CSV_QUOTE_NOT_CLOSED', lineNumber: 2 })]);
+            expect(summary.issues[0]?.endLineNumber).toBeGreaterThan(2);
+        });
+
+        it('counts every record it skips and keeps the first 100 issues', async () => {
+            const badRecords = Array.from({ length: 130 }, (_value, index) => `${String(index)},a"b\n`).join('');
+
+            const { summary } = await readParse(streamOf(`x,y\n${badRecords}1,2\n`), buildStreamOptions());
+
+            expect(summary).toMatchObject({ issueCount: 130, recordCount: 2 });
+            expect(summary.issues).toHaveLength(100);
+            expect(summary.issues.at(-1)).toMatchObject({ lineNumber: 101 });
+        });
+
+        it('counts the characters decoding put in place of bytes that are not text', async () => {
+            const stream = new ReadableStream<Uint8Array>({
+                start(controller): void {
+                    controller.enqueue(new Uint8Array([0x63, 0x61, 0x66, 0xe9, 0x2c, 0xe9, 0x0a])); // 'café,é' in Windows-1252, read as UTF-8.
+                    controller.close();
+                }
+            });
+
+            const { summary } = await readParse(stream, buildStreamOptions());
+            const { summary: cleanSummary } = await readParse(streamOf('café,é\n'), buildStreamOptions());
+
+            expect(summary.replacementCharacterCount).toBe(2);
+            expect(cleanSummary.replacementCharacterCount).toBe(0);
         });
 
         it('streams records in chunks of the requested size, then summarises them', async () => {
@@ -255,7 +297,17 @@ describe('Tool', () => {
                     ['5', '6']
                 ]
             ]);
-            expect(summary).toEqual({ byteCount: 16, commentLineCount: 0, emptyLineCount: 1, lineCount: 5, nonUniformRecordCount: 0, recordCount: 4 });
+            expect(summary).toEqual({
+                byteCount: 16,
+                commentLineCount: 0,
+                emptyLineCount: 1,
+                issueCount: 0,
+                issues: [],
+                lineCount: 5,
+                nonUniformRecordCount: 0,
+                recordCount: 4,
+                replacementCharacterCount: 0
+            });
         });
 
         it('waits for the parser to take more text when one chunk overfills it, then reads every record', async () => {
