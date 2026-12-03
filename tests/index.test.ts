@@ -191,13 +191,13 @@ describe('Tool', () => {
             const result = await parsePreview('a,b\n1,2\n3,"multi\nline\n4,5\n', [','], true);
 
             expect(result.issues).toHaveLength(1);
-            expect(result.issues[0]).toMatchObject({ endLineNumber: 5, fieldNumber: 2, id: 'CSV_QUOTE_NOT_CLOSED', lineNumber: 3, recordNumber: 3 });
+            expect(result.issues[0]).toMatchObject({ endLineNumber: 5, fieldNumber: 2, id: 'CSV_QUOTE_NOT_CLOSED', lineNumber: 3 });
         });
 
         it('reports the value with an opening quote in it, and where it is', async () => {
             const result = await parsePreview('a,b\nx,ab"c\n1,2\n', [',']);
 
-            expect(result.issues[0]).toMatchObject({ endLineNumber: undefined, fieldNumber: 2, lineNumber: 2, recordNumber: 2, value: 'ab' });
+            expect(result.issues[0]).toMatchObject({ endLineNumber: undefined, fieldNumber: 2, lineNumber: 2, value: 'ab' });
         });
 
         it('reports the character found after a closing quote', async () => {
@@ -210,8 +210,8 @@ describe('Tool', () => {
             const result = await parsePreview('a,b\n1,"x" y\n2,3\n4,5\n', [','], true);
 
             expect(result.issues).toHaveLength(2);
-            expect(result.issues[0]).toMatchObject({ endLineNumber: undefined, id: 'CSV_INVALID_CLOSING_QUOTE', lineNumber: 2, recordNumber: 2 });
-            expect(result.issues[1]).toMatchObject({ endLineNumber: 4, id: 'CSV_QUOTE_NOT_CLOSED', lineNumber: 2, recordNumber: 2 });
+            expect(result.issues[0]).toMatchObject({ endLineNumber: undefined, id: 'CSV_INVALID_CLOSING_QUOTE', lineNumber: 2 });
+            expect(result.issues[1]).toMatchObject({ endLineNumber: 4, id: 'CSV_QUOTE_NOT_CLOSED', lineNumber: 2 });
         });
 
         it('cuts a long value short', async () => {
@@ -237,7 +237,7 @@ describe('Tool', () => {
     });
 
     describe('parseStream', () => {
-        it('skips a record with a stray quote and reports it with its line, value and record, then reads on', async () => {
+        it('skips a record with a stray quote and reports it with its line and value, then reads on', async () => {
             const { chunks, summary } = await readParse(streamOf('a,b\nab"c,1\n2,ok\n'), buildStreamOptions({ chunkSize: 10 }));
 
             expect(chunks.flatMap((chunk) => chunk.records)).toEqual([
@@ -246,7 +246,7 @@ describe('Tool', () => {
             ]);
             expect(summary).toMatchObject({ issueCount: 1, lineCount: 4, recordCount: 2 });
             expect(summary.issues).toEqual([
-                expect.objectContaining({ fieldNumber: 1, id: 'INVALID_OPENING_QUOTE', lineNumber: 2, recordNumber: 2, severityId: 'warning', value: 'ab' })
+                expect.objectContaining({ fieldNumber: 1, id: 'INVALID_OPENING_QUOTE', lineNumber: 2, severityId: 'warning', value: 'ab' })
             ]);
         });
 

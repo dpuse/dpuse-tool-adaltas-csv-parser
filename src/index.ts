@@ -304,10 +304,10 @@ function parseTextWithDelimiter(text: string, delimiter: ValueDelimiterId, isCom
     });
 }
 
-// Everything the parser says about where the problem is. It counts fields from 0 and records already read, so both are
-// moved on by one. An invalid closing quote names the character it met only in its message. A record the parser skipped
-// is a warning, because the records after it are still read. A quote never closed is an error, because it takes in the
-// rest of the text, as is anything the parser could not skip past.
+// Everything the parser says about where the problem is. It counts fields from 0, so the field is moved on by one. An
+// invalid closing quote names the character it met only in its message. A record the parser skipped is a warning,
+// because the records after it are still read. A quote never closed is an error, because it takes in the rest of the
+// text, as is anything the parser could not skip past.
 function constructParseIssue(error: ParseError, startLineNumber: number, isRecordSkipped: boolean): SampleIssue {
     const endLineNumber = error.lines;
     const closingQuoteCharacter = error.code === 'CSV_INVALID_CLOSING_QUOTE' ? /got "(.*?)" at line/u.exec(error.message)?.[1] : undefined;
@@ -318,7 +318,6 @@ function constructParseIssue(error: ParseError, startLineNumber: number, isRecor
         id: error.code ?? 'CSV_UNKNOWN_ERROR',
         lineNumber: endLineNumber == null ? undefined : Math.min(startLineNumber, endLineNumber),
         message: error.message,
-        recordNumber: error.records == null ? undefined : error.records + 1,
         severityId: isRecordSkipped && error.code !== 'CSV_QUOTE_NOT_CLOSED' ? 'warning' : 'error',
         value: value != null && value.length > MAX_ISSUE_VALUE_LENGTH ? `${value.slice(0, MAX_ISSUE_VALUE_LENGTH)}…` : value
     };
