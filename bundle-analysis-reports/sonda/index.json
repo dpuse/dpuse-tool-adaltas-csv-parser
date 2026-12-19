@@ -1,7 +1,7 @@
 {
   "metadata": {
     "version": "0.14.0",
-    "generatedAt": "2026-12-03T15:33:07.268Z",
+    "generatedAt": "2026-12-19T16:43:38.048Z",
     "integration": "vite",
     "sources": false,
     "gzip": true,
@@ -21,8 +21,8 @@
       "name": "[unassigned]",
       "type": "other",
       "format": "other",
-      "uncompressed": 8291,
-      "gzip": 416,
+      "uncompressed": 8268,
+      "gzip": 414,
       "brotli": 0,
       "parent": "dist/dpuse-tool-adaltas-csv-parser.es.js"
     },
@@ -30,8 +30,8 @@
       "kind": "asset",
       "name": "dist/dpuse-tool-adaltas-csv-parser.es.js",
       "type": "script",
-      "uncompressed": 140605,
-      "gzip": 33943,
+      "uncompressed": 140102,
+      "gzip": 33811,
       "brotli": 0
     },
     {
@@ -39,15 +39,15 @@
       "name": "node_modules/@dpuse/dpuse-shared/dist/dpuse-shared.es.js",
       "type": "script",
       "format": "esm",
-      "uncompressed": 75316
+      "uncompressed": 79754
     },
     {
       "kind": "chunk",
       "name": "node_modules/@dpuse/dpuse-shared/dist/dpuse-shared.es.js",
       "type": "script",
       "format": "esm",
-      "uncompressed": 26364,
-      "gzip": 5877,
+      "uncompressed": 26190,
+      "gzip": 5839,
       "brotli": 0,
       "parent": "dist/dpuse-tool-adaltas-csv-parser.es.js"
     },
@@ -63,8 +63,8 @@
       "name": "node_modules/csv-parse/dist/esm/index.js",
       "type": "script",
       "format": "esm",
-      "uncompressed": 101531,
-      "gzip": 25882,
+      "uncompressed": 101225,
+      "gzip": 25787,
       "brotli": 0,
       "parent": "dist/dpuse-tool-adaltas-csv-parser.es.js"
     },
@@ -81,7 +81,7 @@
       "type": "script",
       "format": "esm",
       "uncompressed": 4419,
-      "gzip": 1767,
+      "gzip": 1770,
       "brotli": 0,
       "parent": "dist/dpuse-tool-adaltas-csv-parser.es.js"
     }

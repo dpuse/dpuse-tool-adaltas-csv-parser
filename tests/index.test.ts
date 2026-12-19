@@ -20,6 +20,8 @@ vi.mock('@dpuse/dpuse-shared', async (importOriginal) => {
 
 // ── Constants ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+const UNIT_SEPARATOR = '\u{1F}';
+
 // Only read by 'loadTool', which these tests never reach.
 const TOOL_CONFIGS: ToolConfig[] = [
     {
@@ -101,7 +103,7 @@ describe('Tool', () => {
 
         // The unit separator's id is the text '0x1F', so the parser must be given the character itself.
         it('splits values on the unit separator character', async () => {
-            const result = await parsePreview('name\u{1F}age\nAda\u{1F}36\n', ['0x1F']);
+            const result = await parsePreview(`name${UNIT_SEPARATOR}age\nAda${UNIT_SEPARATOR}36\n`, ['0x1F']);
 
             expect(result.valueDelimiterId).toBe('0x1F');
             expect(result.parsedRecords).toEqual([
