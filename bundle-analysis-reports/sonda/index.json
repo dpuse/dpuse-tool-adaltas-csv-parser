@@ -1,7 +1,7 @@
 {
   "metadata": {
     "version": "0.14.0",
-    "generatedAt": "2026-12-19T16:43:38.048Z",
+    "generatedAt": "2026-12-20T15:43:40.845Z",
     "integration": "vite",
     "sources": false,
     "gzip": true,
@@ -30,7 +30,7 @@
       "kind": "asset",
       "name": "dist/dpuse-tool-adaltas-csv-parser.es.js",
       "type": "script",
-      "uncompressed": 140102,
+      "uncompressed": 140105,
       "gzip": 33811,
       "brotli": 0
     },
@@ -39,15 +39,15 @@
       "name": "node_modules/@dpuse/dpuse-shared/dist/dpuse-shared.es.js",
       "type": "script",
       "format": "esm",
-      "uncompressed": 79754
+      "uncompressed": 79970
     },
     {
       "kind": "chunk",
       "name": "node_modules/@dpuse/dpuse-shared/dist/dpuse-shared.es.js",
       "type": "script",
       "format": "esm",
-      "uncompressed": 26190,
-      "gzip": 5839,
+      "uncompressed": 26193,
+      "gzip": 5840,
       "brotli": 0,
       "parent": "dist/dpuse-tool-adaltas-csv-parser.es.js"
     },

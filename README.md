@@ -67,7 +67,7 @@ License data is updated each time `npm run document` is run, using [CycloneDX](h
 
 | Dependency                                                   | Version | License(s) | Document                                                                                                                               |
 | :----------------------------------------------------------- | :-----: | :--------- | :------------------------------------------------------------------------------------------------------------------------------------- |
-| [@dpuse/dpuse-shared](https://github.com/dpuse/dpuse-shared) | 1.0.282 | MIT        | [LICENSE](https://github.com/dpuse/dpuse-tool-adaltas-csv-parser/blob/main/licenses/downloads/@dpuse/dpuse-shared@1.0.282-LICENSE.txt) |
+| [@dpuse/dpuse-shared](https://github.com/dpuse/dpuse-shared) | 1.0.285 | MIT        | [LICENSE](https://github.com/dpuse/dpuse-tool-adaltas-csv-parser/blob/main/licenses/downloads/@dpuse/dpuse-shared@1.0.285-LICENSE.txt) |
 | [csv-parse](https://github.com/adaltas/node-csv)             |  7.0.3  | MIT        | [LICENSE](https://github.com/dpuse/dpuse-tool-adaltas-csv-parser/blob/main/licenses/downloads/csv-parse@7.0.3-LICENSE.txt)             |
 | [valibot](https://github.com/open-circle/valibot)            |  1.6.0  | MIT        | [LICENSE](https://github.com/dpuse/dpuse-tool-adaltas-csv-parser/blob/main/licenses/downloads/valibot@1.6.0-LICENSE.txt)               |
 
@@ -75,7 +75,7 @@ License data is updated each time `npm run document` is run, using [CycloneDX](h
 
 The dependency tree below shows how each package in the table above is reached — direct and transitive — along with its installed version, release date, and update status. A package that does not ship itself, such as one whose parts are bundled separately, is left out and what ships beneath it is shown in its place. Packages flagged ❗ have a newer version available; ⚠️ indicates a package that hasn't been updated in the last 6 months or longer. Neither flag necessarily indicates a problem: we let new releases stabilise before upgrading, and some packages are mature and stable (have limited or no dependencies), so they require no active development.
 
-- **[@dpuse/dpuse-shared](https://github.com/dpuse/dpuse-shared)** 1.0.282 — this month: 2026-12-19
+- **[@dpuse/dpuse-shared](https://github.com/dpuse/dpuse-shared)** 1.0.285 — this month: 2026-12-20
     - **[valibot](https://github.com/open-circle/valibot)** 1.6.0 — this month: 2026-12-04
 - **[csv-parse](https://github.com/adaltas/node-csv)** 7.0.3 — 2 mths ago: 2026-09-25
 
@@ -92,7 +92,7 @@ _Note: Sonda's Vite reports currently exclude CSS files, since Vite does not gen
 | Chunk/Module/File                                                     | Composition                                                                                     |
 | :-------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------- |
 | **dist/dpuse-tool-adaltas-csv-parser.es.js**                          | 136.8&nbsp;kB&nbsp;·&nbsp;gzip&nbsp;33.0&nbsp;kB&nbsp;·&nbsp;100.0%&nbsp;of&nbsp;the&nbsp;build |
-| &nbsp;&nbsp;&nbsp;&nbsp;csv-parse → dist/esm/index.js                 | `██████████████░░░░░░`&nbsp;72.3%&nbsp;·&nbsp;98.9&nbsp;kB                                      |
+| &nbsp;&nbsp;&nbsp;&nbsp;csv-parse → dist/esm/index.js                 | `██████████████░░░░░░`&nbsp;72.2%&nbsp;·&nbsp;98.9&nbsp;kB                                      |
 | &nbsp;&nbsp;&nbsp;&nbsp;@dpuse/dpuse-shared → dist/dpuse-shared.es.js | `████░░░░░░░░░░░░░░░░`&nbsp;18.7%&nbsp;·&nbsp;25.6&nbsp;kB                                      |
 | &nbsp;&nbsp;&nbsp;&nbsp;src → index.ts                                | `█░░░░░░░░░░░░░░░░░░░`&nbsp;3.2%&nbsp;·&nbsp;4.3&nbsp;kB                                        |
 | &nbsp;&nbsp;&nbsp;&nbsp;(bundler output, whitespace & JSON)           | `█░░░░░░░░░░░░░░░░░░░`&nbsp;5.9%&nbsp;·&nbsp;8.1&nbsp;kB                                        |
