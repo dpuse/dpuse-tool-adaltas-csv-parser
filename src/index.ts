@@ -260,8 +260,10 @@ function constructSummary(parser: Parser | undefined): Omit<ParseStreamSummary, 
 //#region: Parse text helpers.
 
 // A record the parser cannot read is skipped and becomes an issue, so parsing carries on and finds every one. A preview
-// cut short ends at a line break, which can fall inside a quoted value that spans lines. A quote still open at the end
-// of such a preview is therefore not an issue. In a whole file it is one. Records are taken as each is parsed, from
+// cut short can stop part way through its last record, inside a quoted value that spans lines or not. A quote still
+// open at the end of such a preview is therefore not an issue. In a whole file it is one. A last record cut off outside
+// a quote reads as a record, so it is left out, because it was not read to its end. Otherwise a preview of the first
+// 64 KB would count one record more than the same text read again, which ends at its last line ending. Records are taken as each is parsed, from
 // 'data' events, because those still buffered are lost when an error stops the parser. Each record reports the line it
 // ends on, so an issue can say where its record starts: the parser itself only says where it found the problem, which
 // for a quote never closed is the end of the text.
@@ -270,7 +272,14 @@ function parseTextWithDelimiter(text: string, delimiter: ValueDelimiterId, isCom
         const issues: SampleIssue[] = [];
         const records: ParsedRecord[] = [];
         let lastEndLineNumber = 0; // The line the last record, read or skipped, ends on.
+        let wasLastRecordRead = false; // The last thing the parser met was a record it read, not one it skipped or a quote left open.
+        const isCut = !isComplete && text !== '' && !text.endsWith('\n') && !text.endsWith('\r');
+        const finish = (): void => {
+            if (isCut && wasLastRecordRead) records.pop();
+            resolve({ issues, records });
+        };
         const addIssue = (error: ParseError | undefined, isRecordSkipped: boolean): void => {
+            wasLastRecordRead = false;
             if (error == null || (!isComplete && error.code === 'CSV_QUOTE_NOT_CLOSED')) return;
             issues.push(constructParseIssue(error, lastEndLineNumber + 1, isRecordSkipped));
             if (error.code === 'CSV_INVALID_CLOSING_QUOTE') return; // The parser still holds the quote open, so its record has not ended.
@@ -289,15 +298,16 @@ function parseTextWithDelimiter(text: string, delimiter: ValueDelimiterId, isCom
         });
         parser.on('data', ({ info, record }: { info: { lines: number }; record: ParsedRecord }) => {
             records.push(record);
+            wasLastRecordRead = true;
             lastEndLineNumber = info.lines;
         });
         // Only an error the parser cannot skip past, such as a bad option, ends here.
         parser.on('error', (error: ParseError) => {
             addIssue(error, false);
-            resolve({ issues, records });
+            finish();
         });
         parser.on('end', () => {
-            resolve({ issues, records });
+            finish();
         });
         parser.write(text);
         parser.end();
