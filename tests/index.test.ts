@@ -2,8 +2,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // ── Local Framework
-import { constructTextDecoder } from '@dpuse/dpuse-shared';
 import { Tool } from '@/index';
+import { constructOtherValueDelimiterId, constructTextDecoder } from '@dpuse/dpuse-shared';
 import type { ParsedRecordsChunk, ParseStreamOptions, ParseStreamSummary, ToolConfig, ValueDelimiterId } from '@dpuse/dpuse-shared';
 
 // ── Mocks ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -264,6 +264,15 @@ describe('Tool', () => {
     });
 
     describe('parseStream', () => {
+        it('reads with a value delimiter the user typed, however many characters it has', async () => {
+            const { chunks } = await readParse(streamOf('a||b\n1||2|3\n'), buildStreamOptions({ valueDelimiterId: constructOtherValueDelimiterId('||') }));
+
+            expect(chunks.flatMap((chunk) => chunk.records)).toEqual([
+                ['a', 'b'],
+                ['1', '2|3']
+            ]);
+        });
+
         it('skips a record with a stray quote and reports it with its line and value, then reads on', async () => {
             const { chunks, summary } = await readParse(streamOf('a,b\nab"c,1\n2,ok\n'), buildStreamOptions({ chunkSize: 10 }));
 
