@@ -4,7 +4,7 @@ export type { Options, Parser } from 'csv-parse/browser/esm';
 
 // ── DPUse Framework
 import { constructIssueCollector, constructTextDecoder, countReplacementCharacters } from '@dpuse/dpuse-shared';
-import { getValueDelimiterCharacter, ignoreErrors, parseDelimitedPreview } from '@dpuse/dpuse-shared';
+import { getValueDelimiterCharacter, parseDelimitedPreview } from '@dpuse/dpuse-shared';
 import type {
     ParsedRecord,
     ParsedRecordsChunk,
@@ -127,7 +127,7 @@ export class Tool implements ParserInterface {
         const reader = stream.getReader();
         // The stream may not be tied to the signal, so an abort cancels the read rather than waiting for the next piece.
         const cancelRead = (): void => {
-            ignoreErrors(() => void reader.cancel(options.abortSignal.reason));
+            void reader.cancel(options.abortSignal.reason).catch(ignoreCancelFailure);
         };
         options.abortSignal.addEventListener('abort', cancelRead, { once: true });
 
@@ -180,7 +180,7 @@ export class Tool implements ParserInterface {
         } finally {
             options.abortSignal.removeEventListener('abort', cancelRead);
             parser.removeAllListeners();
-            ignoreErrors(() => void reader.cancel()); // Releases the item when the receiver stops before the end. A stream already read through ignores it.
+            void reader.cancel().catch(ignoreCancelFailure); // Releases the item when the receiver stops before the end. A stream already read through ignores it.
         }
     }
 
@@ -218,6 +218,12 @@ function collectParserOutput(parser: Parser): ParserOutput {
         output.error = error;
     });
     return output;
+}
+
+// A stream that has already failed fails again when it is cancelled, and a stream can fail to cancel. Either way the
+// read's own failure is the one reported, so this one is dropped, rather than left as an error nothing handles.
+function ignoreCancelFailure(): void {
+    // Nothing to do.
 }
 
 // Hands over what the parser has read, a chunk at a time, or fails with its error. Only full chunks go until the text

@@ -1,6 +1,6 @@
 {
     "name": "@dpuse/dpuse-tool-adaltas-csv-parser",
-    "version": "1.0.146",
+    "version": "1.0.147",
     "private": false,
     "description": "...",
     "license": "MIT",
@@ -61,11 +61,11 @@
         "test": "node -e \"import('@dpuse/dpuse-development').then(m => m.testProject())\""
     },
     "dependencies": {
-        "@dpuse/dpuse-shared": "^1.0.287",
+        "@dpuse/dpuse-shared": "^1.0.292",
         "csv-parse": "^7.0.3"
     },
     "devDependencies": {
-        "@dpuse/dpuse-development": "^1.1.126",
+        "@dpuse/dpuse-development": "^1.1.127",
         "@dpuse/eslint-config-dpuse": "^1.1.112",
         "@types/node": "^26.6.12",
         "@types/trusted-types": "^2.0.7",
@@ -74,9 +74,9 @@
         "prettier": "^3.10.3",
         "sonda": "^0.14.0",
         "typescript": "^6.0.3",
-        "vite": "^8.4.5",
+        "vite": "^8.4.6",
         "vite-plugin-dts": "^5.1.2",
         "vitest": "^5.1.2",
-        "wrangler": "^4.176.2"
+        "wrangler": "^4.177.0"
     }
 }

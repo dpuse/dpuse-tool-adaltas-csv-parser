@@ -1,6 +1,6 @@
 {
     "packages": [
-        "@dpuse/dpuse-shared@1.0.287",
+        "@dpuse/dpuse-shared@1.0.292",
         "csv-parse@7.0.3",
         "valibot@1.6.0"
     ],
