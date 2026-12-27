@@ -4,7 +4,7 @@ export type { Options, Parser } from 'csv-parse/browser/esm';
 
 // ── DPUse Framework
 import { constructIssueCollector, constructTextDecoder, countReplacementCharacters } from '@dpuse/dpuse-shared';
-import { getValueDelimiterCharacter, parseDelimitedPreview } from '@dpuse/dpuse-shared';
+import { listValueDelimiterCharacters, parseDelimitedPreview } from '@dpuse/dpuse-shared';
 import type {
     ParsedRecord,
     ParsedRecordsChunk,
@@ -112,7 +112,7 @@ export class Tool implements ParserInterface {
         const parser = parse({
             ...DEFAULT_OPTIONS,
             cast: castValue,
-            delimiter: getValueDelimiterCharacter(options.valueDelimiterId),
+            delimiter: listValueDelimiterCharacters(options.valueDelimiterId), // Several typed delimiters all split values at once.
             on_record: (record, context) => {
                 lastEndLineNumber = context.lines;
                 return record;
@@ -294,7 +294,7 @@ function parseTextWithDelimiter(text: string, delimiter: ValueDelimiterId, isCom
         const parser = parse({
             ...DEFAULT_OPTIONS,
             cast: castValue,
-            delimiter: getValueDelimiterCharacter(delimiter),
+            delimiter: listValueDelimiterCharacters(delimiter), // Several typed delimiters all split values at once.
             info: true,
             on_skip: (error): undefined => {
                 addIssue(error, true);

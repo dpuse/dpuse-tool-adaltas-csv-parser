@@ -115,6 +115,17 @@ describe('Tool', () => {
             expect(result.parsedRecords).toEqual([['café', '1']]);
         });
 
+        it('reads a preview with every delimiter the user typed, at once', async () => {
+            const valueDelimiterId = constructOtherValueDelimiterId('||', ';');
+            const result = await parsePreview('a||b;c\n1;2||3\n', [valueDelimiterId], true);
+
+            expect(result.valueDelimiterId).toBe(valueDelimiterId);
+            expect(result.parsedRecords).toEqual([
+                ['a', 'b', 'c'],
+                ['1', '2', '3']
+            ]);
+        });
+
         it('detects the value delimiter that splits every record evenly', async () => {
             const result = await parsePreview('name;age\nAda;36\nGrace;85\n', [',', ';', '\t']);
 
@@ -270,6 +281,15 @@ describe('Tool', () => {
             expect(chunks.flatMap((chunk) => chunk.records)).toEqual([
                 ['a', 'b'],
                 ['1', '2|3']
+            ]);
+        });
+
+        it('splits values with every delimiter the user typed, at once', async () => {
+            const { chunks } = await readParse(streamOf('a||b;c\n1;2||3\n'), buildStreamOptions({ valueDelimiterId: constructOtherValueDelimiterId('||', ';') }));
+
+            expect(chunks.flatMap((chunk) => chunk.records)).toEqual([
+                ['a', 'b', 'c'],
+                ['1', '2', '3']
             ]);
         });
 
