@@ -1,10 +1,10 @@
 {
-  "version": "1.0.148",
+  "version": "1.0.149",
   "name": "@dpuse/dpuse-tool-adaltas-csv-parser",
   "dependencies": {
     "@dpuse/dpuse-development": {
-      "version": "1.1.129",
-      "resolved": "https://registry.npmjs.org/@dpuse/dpuse-development/-/dpuse-development-1.1.129.tgz",
+      "version": "1.1.131",
+      "resolved": "https://registry.npmjs.org/@dpuse/dpuse-development/-/dpuse-development-1.1.131.tgz",
       "overridden": false,
       "dependencies": {
         "@cyclonedx/cyclonedx-npm": {
@@ -125,7 +125,7 @@
           }
         },
         "@dpuse/dpuse-shared": {
-          "version": "1.0.299"
+          "version": "1.0.300"
         },
         "npm-check-updates": {
           "version": "23.1.1",
@@ -200,9 +200,19 @@
         }
       }
     },
+    "@dpuse/dpuse-reader-shared": {
+      "version": "1.0.2",
+      "resolved": "https://registry.npmjs.org/@dpuse/dpuse-reader-shared/-/dpuse-reader-shared-1.0.2.tgz",
+      "overridden": false,
+      "dependencies": {
+        "@dpuse/dpuse-shared": {
+          "version": "1.0.300"
+        }
+      }
+    },
     "@dpuse/dpuse-shared": {
-      "version": "1.0.299",
-      "resolved": "https://registry.npmjs.org/@dpuse/dpuse-shared/-/dpuse-shared-1.0.299.tgz",
+      "version": "1.0.300",
+      "resolved": "https://registry.npmjs.org/@dpuse/dpuse-shared/-/dpuse-shared-1.0.300.tgz",
       "overridden": false,
       "dependencies": {
         "file-type": {

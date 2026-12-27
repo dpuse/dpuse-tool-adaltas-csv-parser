@@ -1,7 +1,7 @@
 {
   "metadata": {
     "version": "0.14.0",
-    "generatedAt": "2026-12-27T10:16:07.132Z",
+    "generatedAt": "2026-12-27T15:49:34.404Z",
     "integration": "vite",
     "sources": false,
     "gzip": true,
@@ -21,8 +21,8 @@
       "name": "[unassigned]",
       "type": "other",
       "format": "other",
-      "uncompressed": 8208,
-      "gzip": 338,
+      "uncompressed": 8250,
+      "gzip": 339,
       "brotli": 0,
       "parent": "dist/dpuse-tool-adaltas-csv-parser.es.js"
     },
@@ -30,8 +30,8 @@
       "kind": "asset",
       "name": "dist/dpuse-tool-adaltas-csv-parser.es.js",
       "type": "script",
-      "uncompressed": 140453,
-      "gzip": 33883,
+      "uncompressed": 141222,
+      "gzip": 34046,
       "brotli": 0
     },
     {
@@ -39,15 +39,15 @@
       "name": "node_modules/@dpuse/dpuse-shared/dist/dpuse-shared.es.js",
       "type": "script",
       "format": "esm",
-      "uncompressed": 84757
+      "uncompressed": 84844
     },
     {
       "kind": "chunk",
       "name": "node_modules/@dpuse/dpuse-shared/dist/dpuse-shared.es.js",
       "type": "script",
       "format": "esm",
-      "uncompressed": 26603,
-      "gzip": 5970,
+      "uncompressed": 27186,
+      "gzip": 6086,
       "brotli": 0,
       "parent": "dist/dpuse-tool-adaltas-csv-parser.es.js"
     },
@@ -63,8 +63,8 @@
       "name": "node_modules/csv-parse/dist/esm/index.js",
       "type": "script",
       "format": "esm",
-      "uncompressed": 101131,
-      "gzip": 25746,
+      "uncompressed": 101132,
+      "gzip": 25745,
       "brotli": 0,
       "parent": "dist/dpuse-tool-adaltas-csv-parser.es.js"
     },
@@ -73,15 +73,15 @@
       "name": "src/index.ts",
       "type": "script",
       "format": "esm",
-      "uncompressed": 9786
+      "uncompressed": 10355
     },
     {
       "kind": "chunk",
       "name": "src/index.ts",
       "type": "script",
       "format": "esm",
-      "uncompressed": 4511,
-      "gzip": 1829,
+      "uncompressed": 4654,
+      "gzip": 1876,
       "brotli": 0,
       "parent": "dist/dpuse-tool-adaltas-csv-parser.es.js"
     }
