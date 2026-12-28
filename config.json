@@ -1,7 +1,7 @@
 {
-    "id": "dpuse-tool-adaltas-csv-parser",
+    "id": "dpuse-tool-adaltas-csv-reader",
     "label": {
-        "en": "Adaltas CSV Parser"
+        "en": "Adaltas CSV Reader"
     },
     "description": {
         "en": "..."

@@ -1,6 +1,6 @@
 {
   "version": "1.0.150",
-  "name": "@dpuse/dpuse-tool-adaltas-csv-parser",
+  "name": "@dpuse/dpuse-tool-adaltas-csv-reader",
   "dependencies": {
     "@dpuse/dpuse-development": {
       "version": "1.1.134",
