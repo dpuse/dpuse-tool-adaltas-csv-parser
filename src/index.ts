@@ -3,9 +3,11 @@ import { type InfoField, type Options, parse, type Parser } from 'csv-parse/brow
 export type { Options, Parser } from 'csv-parse/browser/esm';
 
 // ── DPUse Framework
+import { DEFAULT_DELIMITED_TEXT_READING_CONFIG } from '@dpuse/dpuse-shared';
 import { loadReaderShared } from '@dpuse/dpuse-shared';
 import type {
     AuditStreamOptions,
+    DelimitedTextReadingConfig,
     ParsedRecord,
     ParsedRecordsChunk,
     ParsePreviewOptions,
@@ -37,6 +39,8 @@ interface ParserOutput {
  * Baseline parser configuration pinned to explicit values to prevent behavioural drift across parser upgrades.
  * Intentionally exhaustive, even where values mirror current defaults. See: https://csv.js.org/parse/options/ for more information.
  *
+ * The settings the user can choose are set here to their defaults, and 'constructReadingOptions' replaces them.
+ *
  * `cast`, `objname`, `on_record`, `on_skip`, and `to` are intentionally omitted rather than set to `undefined`:
  * their csv-parse types don't include `undefined` in the property's own type (only via the optional `?`), which
  * `exactOptionalPropertyTypes` rejects as an explicit assignment. Omitting the key is equivalent at runtime — csv-parse
@@ -66,9 +70,6 @@ const DEFAULT_OPTIONS: Options = {
     relax_column_count: false,
     relax_column_count_less: false,
     relax_column_count_more: false,
-    // TODO: Offer relaxed quotes as a choice, for files the user knows are messy, e.g. a stray quote in '5" screen'.
-    // Strict parsing stays the default. 'parsePreview' for the preview and the connectors' full reads would both take the
-    // user's choice, so the two always read a file the same way. It belongs with the planned 'Read as' override.
     relax_quotes: false,
     rtrim: false,
     skip_empty_lines: false,
@@ -85,6 +86,8 @@ const MAX_SLICE_BYTE_COUNT = 1_048_576;
 const MAX_ISSUE_VALUE_LENGTH = 50; // A value shown with an issue is cut short past this, because one never closed can run to the end of the text.
 
 const DEFAULT_RECORD_BUFFER_SIZE = 10_000;
+
+const RECORD_TOO_LONG_ERROR_CODE = 'CSV_MAX_RECORD_SIZE'; // csv-parse's code for a record longer than the longest allowed.
 
 // ── Tools ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -105,15 +108,20 @@ export class Tool implements ParserInterface {
         options.abortSignal.throwIfAborted();
         const recordsPerChunk = Math.max(1, Math.floor(options.chunkSize ?? DEFAULT_RECORD_BUFFER_SIZE));
         const { addIssue, summariseIssues } = constructIssueCollector();
-        let lastEndLineNumber = 0; // The line the last record, read or skipped, ends on.
+        const readingConfig = options.delimitedTextReadingConfig ?? DEFAULT_DELIMITED_TEXT_READING_CONFIG;
+        const { recordLimit } = readingConfig;
+        let isRecordTooLong = false;
+        let lastEndLineNumber = readingConfig.skippedLineCount; // The line the last record, read or skipped, ends on.
         const skipRecord = (error: ParseError | undefined): void => {
-            if (error == null) return;
-            addIssue(constructParseIssue(error, lastEndLineNumber + 1, true));
+            if (error == null || isRecordTooLong) return;
+            isRecordTooLong = error.code === RECORD_TOO_LONG_ERROR_CODE;
+            addIssue(constructParseIssue(error, lastEndLineNumber + 1, !isRecordTooLong));
             if (error.code === 'CSV_INVALID_CLOSING_QUOTE') return; // The parser still holds the quote open, so its record has not ended.
             if (error.lines != null) lastEndLineNumber = error.lines;
         };
         const parser = parse({
             ...DEFAULT_OPTIONS,
+            ...constructReadingOptions(readingConfig),
             cast: castValue,
             delimiter: listValueDelimiterCharacters(options.valueDelimiterId), // Several typed delimiters all split values at once.
             on_record: (record, context) => {
@@ -123,10 +131,13 @@ export class Tool implements ParserInterface {
             on_skip: (error): undefined => {
                 skipRecord(error);
             },
-            relax_column_count: true,
             skip_records_with_error: true
         });
+        allowParserToEnd(parser);
         const output = collectParserOutput(parser);
+        // The parser ends itself at the record limit, and reads nothing sensible after a record longer than the longest
+        // allowed, so the read stops at either.
+        const isStopped = (): boolean => isRecordTooLong || (recordLimit !== undefined && parser.info.records >= recordLimit);
         const reader = stream.getReader();
         // The stream may not be tied to the signal, so an abort cancels the read rather than waiting for the next piece.
         const cancelRead = (): void => {
@@ -140,20 +151,29 @@ export class Tool implements ParserInterface {
             let hasWrittenText = false;
             let replacementCharacterCount = 0;
             let result = await reader.read();
-            while (!result.done) {
+            while (!result.done && !isStopped()) {
                 byteCount += result.value.length;
-                for (let sliceStart = 0; sliceStart < result.value.length; sliceStart += MAX_SLICE_BYTE_COUNT) {
+                for (let sliceStart = 0; sliceStart < result.value.length && !isStopped(); sliceStart += MAX_SLICE_BYTE_COUNT) {
                     options.abortSignal.throwIfAborted();
                     const decodedSlice = decoder.decode(result.value.subarray(sliceStart, sliceStart + MAX_SLICE_BYTE_COUNT), { stream: true });
                     if (decodedSlice.length === 0) continue;
                     hasWrittenText = true;
                     replacementCharacterCount += countReplacementCharacters(decodedSlice);
-                    if (!parser.write(decodedSlice) && output.error == null) await waitForParser(parser, 'drain'); // The parser's buffer is full, so the read waits until it empties.
-                    yield* takeChunks(output, recordsPerChunk, options.abortSignal, false);
+                    // The parser's buffer is full, so the read waits until it empties. A parser that has stopped never
+                    // empties it, and what it read is handed over after the loop.
+                    if (!parser.write(decodedSlice) && !isStopped() && output.error == null) await waitForParser(parser, 'drain');
+                    if (!isStopped()) yield* takeChunks(output, recordsPerChunk, options.abortSignal, false);
                 }
-                result = await reader.read();
+                if (!isStopped()) result = await reader.read();
             }
             options.abortSignal.throwIfAborted();
+            // The read stopped early, so the rest of the item was not read. The records the parser has read and not yet
+            // announced are taken from it here, because it is given no more text and is not ended.
+            if (isStopped()) {
+                takeParserRecords(parser, output);
+                yield* takeChunks(output, recordsPerChunk, options.abortSignal, true);
+                return { ...constructSummary(parser), ...summariseIssues(), isComplete: false, replacementCharacterCount };
+            }
 
             const finalText = decoder.decode();
             if (finalText.length > 0) {
@@ -195,7 +215,8 @@ export class Tool implements ParserInterface {
     async parsePreview(bytes: Uint8Array, options: ParsePreviewOptions): Promise<ParsePreviewResult> {
         // The choice of delimiter is shared, so every parser makes it the same way.
         const decoder = await constructTextDecoder(options.encodingId, this.toolConfigs);
-        return await parseDelimitedPreview(bytes, options, decoder, ({ text }, delimiter, isComplete) => parseTextWithDelimiter(text, delimiter, isComplete));
+        const readingConfig = options.delimitedTextReadingConfig ?? DEFAULT_DELIMITED_TEXT_READING_CONFIG;
+        return await parseDelimitedPreview(bytes, options, decoder, ({ text }, delimiter, isComplete) => parseTextWithDelimiter(text, delimiter, isComplete, readingConfig));
     }
 
     /**
@@ -217,6 +238,41 @@ function castValue(value: string, context: InfoField): string | null {
     return value === '' && !context.quoting ? null : value;
 }
 
+// The settings the user chose, as the options csv-parse takes. A record with fewer or more values than the first is
+// read and counted unless the user chose to leave it out, which csv-parse does by not relaxing that count: the record
+// is then an error, so it is skipped and reported as the other unreadable records are. 'to' is left out with no limit,
+// because csv-parse fails when it is set to undefined. A comment is a whole line, as the other parsers read one, so a
+// comment character part way along a line stays in its value.
+function constructReadingOptions(readingConfig: DelimitedTextReadingConfig): Options {
+    const { escapeCharacter, quoteCharacter, recordDelimiter, recordLimit, trimSpacesId, unevenRecordsId } = readingConfig;
+    return {
+        comment: readingConfig.commentCharacter,
+        comment_no_infix: true,
+        escape: escapeCharacter ?? (quoteCharacter === '' ? '"' : quoteCharacter),
+        from_line: readingConfig.skippedLineCount + 1,
+        ltrim: trimSpacesId === 'start' || trimSpacesId === 'both',
+        max_record_size: readingConfig.maxRecordLength ?? 0,
+        quote: quoteCharacter === '' ? false : quoteCharacter,
+        record_delimiter: recordDelimiter === undefined ? [] : [recordDelimiter],
+        relax_column_count_less: unevenRecordsId === 'keep' || unevenRecordsId === 'skipLonger',
+        relax_column_count_more: unevenRecordsId === 'keep' || unevenRecordsId === 'skipShorter',
+        relax_quotes: readingConfig.hasRelaxedQuotes,
+        rtrim: trimSpacesId === 'end' || trimSpacesId === 'both',
+        skip_empty_lines: readingConfig.shouldSkipEmptyLines,
+        skip_records_with_empty_values: readingConfig.shouldSkipEmptyRecords,
+        trim: trimSpacesId === 'both',
+        ...(recordLimit !== undefined && { to: recordLimit })
+    };
+}
+
+// csv-parse's browser build has no 'destroy' method, which it registers as a listener when it ends itself at the record
+// limit, and registering nothing fails. An empty one lets it end.
+function allowParserToEnd(parser: Parser): void {
+    (parser as { destroy?: () => void }).destroy ??= (): void => {
+        // Nothing to do.
+    };
+}
+
 //#region: Parse stream helpers.
 
 // Collects the records the parser has read, and its error if it fails. The 'readable' handler takes every record as soon
@@ -224,13 +280,17 @@ function castValue(value: string, context: InfoField): string | null {
 function collectParserOutput(parser: Parser): ParserOutput {
     const output: ParserOutput = { error: undefined, records: [] };
     parser.on('readable', () => {
-        let record: ParsedRecord | null;
-        while ((record = parser.read() as ParsedRecord | null) != null) output.records.push(record);
+        takeParserRecords(parser, output);
     });
     parser.on('error', (error) => {
         output.error = error;
     });
     return output;
+}
+
+function takeParserRecords(parser: Parser, output: ParserOutput): void {
+    let record: ParsedRecord | null;
+    while ((record = parser.read() as ParsedRecord | null) != null) output.records.push(record);
 }
 
 // A stream that has already failed fails again when it is cancelled, and a stream can fail to cancel. Either way the
@@ -286,35 +346,44 @@ function constructSummary(parser: Parser | undefined): Omit<ParseStreamSummary, 
 // 'data' events, because those still buffered are lost when an error stops the parser. Each record reports the line it
 // ends on, so an issue can say where its record starts: the parser itself only says where it found the problem, which
 // for a quote never closed is the end of the text.
-function parseTextWithDelimiter(text: string, delimiter: ValueDelimiterId, isComplete: boolean): Promise<{ issues: SampleIssue[]; records: ParsedRecord[] }> {
+function parseTextWithDelimiter(
+    text: string,
+    delimiter: ValueDelimiterId,
+    isComplete: boolean,
+    readingConfig: DelimitedTextReadingConfig
+): Promise<{ issues: SampleIssue[]; records: ParsedRecord[] }> {
     return new Promise((resolve) => {
         const issues: SampleIssue[] = [];
         const records: ParsedRecord[] = [];
-        let lastEndLineNumber = 0; // The line the last record, read or skipped, ends on.
+        let isRecordTooLong = false;
+        let lastEndLineNumber = readingConfig.skippedLineCount; // The line the last record, read or skipped, ends on.
         let wasLastRecordRead = false; // The last thing the parser met was a record it read, not one it skipped or a quote left open.
         const isCut = !isComplete && text !== '' && !text.endsWith('\n') && !text.endsWith('\r');
         const finish = (): void => {
-            if (isCut && wasLastRecordRead) records.pop();
+            const isLimitReached = readingConfig.recordLimit !== undefined && records.length >= readingConfig.recordLimit; // The read stopped before the cut, so its last record was read to its end.
+            if (isCut && wasLastRecordRead && !isLimitReached) records.pop();
             resolve({ issues, records });
         };
         const addIssue = (error: ParseError | undefined, isRecordSkipped: boolean): void => {
             wasLastRecordRead = false;
-            if (error == null || (!isComplete && error.code === 'CSV_QUOTE_NOT_CLOSED')) return;
-            issues.push(constructParseIssue(error, lastEndLineNumber + 1, isRecordSkipped));
+            if (error == null || isRecordTooLong || (!isComplete && error.code === 'CSV_QUOTE_NOT_CLOSED')) return;
+            isRecordTooLong = error.code === RECORD_TOO_LONG_ERROR_CODE; // The parser reads nothing sensible after it, so it is reported once and the read ends there.
+            issues.push(constructParseIssue(error, lastEndLineNumber + 1, isRecordSkipped && !isRecordTooLong));
             if (error.code === 'CSV_INVALID_CLOSING_QUOTE') return; // The parser still holds the quote open, so its record has not ended.
             if (error.lines != null) lastEndLineNumber = error.lines;
         };
         const parser = parse({
             ...DEFAULT_OPTIONS,
+            ...constructReadingOptions(readingConfig),
             cast: castValue,
             delimiter: listValueDelimiterCharacters(delimiter), // Several typed delimiters all split values at once.
             info: true,
             on_skip: (error): undefined => {
                 addIssue(error, true);
             },
-            relax_column_count: true,
             skip_records_with_error: true
         });
+        allowParserToEnd(parser);
         parser.on('data', ({ info, record }: { info: { lines: number }; record: ParsedRecord }) => {
             records.push(record);
             wasLastRecordRead = true;

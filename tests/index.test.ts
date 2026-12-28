@@ -2,10 +2,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // ── Local Framework
+import { DEFAULT_DELIMITED_TEXT_READING_CONFIG } from '@dpuse/dpuse-shared';
 import { Tool } from '@/index';
 import type { AuditStreamOptions, CompleteStreamAuditOptions, ParsedRecordsChunk, ParseStreamOptions, ParseStreamSummary } from '@dpuse/dpuse-shared';
 import { constructOtherValueDelimiterId, constructTextDecoder, loadReaderShared } from '@dpuse/dpuse-shared';
-import type { StreamAudit, ToolConfig, ValueDelimiterId } from '@dpuse/dpuse-shared';
+import type { DelimitedTextReadingConfig, StreamAudit, ToolConfig, ValueDelimiterId } from '@dpuse/dpuse-shared';
 
 // ── Mocks ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -76,6 +77,18 @@ async function readParse(stream: ReadableStream<Uint8Array>, options: ParseStrea
         result = await parsing.next();
     }
     return { chunks, summary: result.value };
+}
+
+// Reads text whole with the settings given, the others at their defaults.
+async function readWithSettings(text: string, settings: Partial<DelimitedTextReadingConfig>): Promise<{ records: (string | null)[][]; summary: ParseStreamSummary }> {
+    const delimitedTextReadingConfig = { ...DEFAULT_DELIMITED_TEXT_READING_CONFIG, ...settings };
+    const { chunks, summary } = await readParse(streamOf(text), buildStreamOptions({ delimitedTextReadingConfig }));
+    return { records: chunks.flatMap((chunk) => chunk.records), summary };
+}
+
+async function readRecords(text: string, settings: Partial<DelimitedTextReadingConfig>): Promise<(string | null)[][]> {
+    const { records } = await readWithSettings(text, settings);
+    return records;
 }
 
 // Reads an audit through, keeping the number of records each chunk held and the audit it ends with.
@@ -316,9 +329,7 @@ describe('Tool', () => {
                 ['2', 'ok']
             ]);
             expect(summary).toMatchObject({ issueCount: 1, lineCount: 4, recordCount: 2 });
-            expect(summary.issues).toEqual([
-                expect.objectContaining({ fieldNumber: 1, id: 'INVALID_OPENING_QUOTE', lineNumber: 2, severityId: 'warning', value: 'ab' })
-            ]);
+            expect(summary.issues).toEqual([expect.objectContaining({ fieldNumber: 1, id: 'INVALID_OPENING_QUOTE', lineNumber: 2, severityId: 'warning', value: 'ab' })]);
         });
 
         it('reports a quote that is never closed from the line its record starts on to the end of the text', async () => {
@@ -537,6 +548,194 @@ describe('Tool', () => {
 
             await expect(parsing.next()).rejects.toThrow('Stopped.');
             expect(cancel).toHaveBeenCalled();
+        });
+    });
+
+    describe('reading settings', () => {
+        it('reads with the quote character chosen, and with none', async () => {
+            expect(await readRecords("'a,b',\"c\n", { quoteCharacter: "'" })).toEqual([['a,b', '"c']]);
+            expect(await readRecords('"a,b"\n', { quoteCharacter: '' })).toEqual([['"a', 'b"']]);
+        });
+
+        it('reads a quote written after the escape character chosen as part of its value', async () => {
+            expect(await readRecords('"a\\"b",c\n', { escapeCharacter: '\\' })).toEqual([['a"b', 'c']]);
+        });
+
+        it('reads a stray quote inside a value as part of it when quotes are relaxed, and reports it otherwise', async () => {
+            expect(await readRecords('5" screen,b\n', { hasRelaxedQuotes: true })).toEqual([['5" screen', 'b']]);
+            const { summary } = await readWithSettings('5" screen,b\n', {});
+            expect(summary.issueCount).toBe(1);
+        });
+
+        it('leaves out the lines to skip, and counts an issue’s line from the start of the item', async () => {
+            const { records, summary } = await readWithSettings('title\n\na,b\n1,x"2\n3,4\n', { skippedLineCount: 2 });
+
+            expect(records).toEqual([
+                ['a', 'b'],
+                ['3', '4']
+            ]);
+            expect(summary.issues[0]).toMatchObject({ lineNumber: 4 });
+        });
+
+        it('leaves out and counts the lines that start with the comment character', async () => {
+            const { records, summary } = await readWithSettings('#x\na,b\n#y\n1,2\n', { commentCharacter: '#' });
+
+            expect(records).toEqual([
+                ['a', 'b'],
+                ['1', '2']
+            ]);
+            expect(summary.commentLineCount).toBe(2);
+        });
+
+        it('keeps a comment character part way along a line in its value', async () => {
+            const { records, summary } = await readWithSettings('a,b\n1,#2\n', { commentCharacter: '#' });
+
+            expect(records).toEqual([
+                ['a', 'b'],
+                ['1', '#2']
+            ]);
+            expect(summary.commentLineCount).toBe(0);
+        });
+
+        it('leaves out empty lines, and records with no values, only when asked to', async () => {
+            const text = 'a,b\n\n,\n1,2\n';
+
+            expect(await readRecords(text, {})).toHaveLength(4);
+            expect(await readRecords(text, { shouldSkipEmptyLines: true })).toEqual([
+                ['a', 'b'],
+                [null, null],
+                ['1', '2']
+            ]);
+            expect(await readRecords(text, { shouldSkipEmptyLines: true, shouldSkipEmptyRecords: true })).toEqual([
+                ['a', 'b'],
+                ['1', '2']
+            ]);
+        });
+
+        it.each([
+            [
+                'both',
+                [
+                    ['a', 'b'],
+                    ['1', '2']
+                ]
+            ],
+            [
+                'start',
+                [
+                    ['a', 'b '],
+                    ['1', '2']
+                ]
+            ],
+            [
+                'end',
+                [
+                    ['a', ' b'],
+                    ['1', '2']
+                ]
+            ],
+            [
+                'none',
+                [
+                    ['a', ' b '],
+                    ['1', '2']
+                ]
+            ]
+        ] as const)('trims the spaces around a value: %s', async (trimSpacesId, expectedRecords) => {
+            expect(await readRecords('a, b \n1,2\n', { trimSpacesId })).toEqual(expectedRecords);
+        });
+
+        it.each([
+            ['keep', [['a', 'b'], ['1'], ['1', '2', '3']], 0, 2],
+            [
+                'skipShorter',
+                [
+                    ['a', 'b'],
+                    ['1', '2', '3']
+                ],
+                1,
+                1
+            ],
+            ['skipLonger', [['a', 'b'], ['1']], 1, 1],
+            ['skipBoth', [['a', 'b']], 2, 0]
+        ] as const)('reads or leaves out uneven records: %s', async (unevenRecordsId, expectedRecords, issueCount, nonUniformRecordCount) => {
+            const { records, summary } = await readWithSettings('a,b\n1\n1,2,3\n', { unevenRecordsId });
+
+            expect(records).toEqual(expectedRecords);
+            expect(summary).toMatchObject({ issueCount, nonUniformRecordCount });
+        });
+
+        it('ends records at the delimiter chosen, so a line ending is part of a value', async () => {
+            expect(await readRecords('a,b|1,\n2|', { recordDelimiter: '|' })).toEqual([
+                ['a', 'b'],
+                ['1', '\n2']
+            ]);
+        });
+
+        it('stops at the record limit, says the item was not read whole, and reads no more of the stream', async () => {
+            let pullCount = 0;
+            const stream = new ReadableStream<Uint8Array>({
+                pull(controller): void {
+                    pullCount++;
+                    controller.enqueue(new TextEncoder().encode('a,b\n1,2\n3,4\n'));
+                }
+            });
+            const delimitedTextReadingConfig = { ...DEFAULT_DELIMITED_TEXT_READING_CONFIG, recordLimit: 2 };
+
+            const { chunks, summary } = await readParse(stream, buildStreamOptions({ delimitedTextReadingConfig }));
+
+            expect(chunks.flatMap((chunk) => chunk.records)).toEqual([
+                ['a', 'b'],
+                ['1', '2']
+            ]);
+            expect(summary).toMatchObject({ isComplete: false, recordCount: 2 });
+            expect(pullCount).toBeLessThanOrEqual(2);
+        });
+
+        it('stops at a record longer than the longest allowed, reports it once as an error and keeps the records before it', async () => {
+            const { records, summary } = await readWithSettings('a,b\n1234567890,1234567890\n1,2\n', { maxRecordLength: 10 });
+
+            expect(records).toEqual([['a', 'b']]);
+            expect(summary).toMatchObject({ isComplete: false, issueCount: 1 });
+            expect(summary.issues[0]).toMatchObject({ id: 'CSV_MAX_RECORD_SIZE', lineNumber: 2, severityId: 'error' });
+        });
+
+        it('reports a record longer than the longest allowed once in a preview, keeping the records before it', async () => {
+            const delimitedTextReadingConfig = { ...DEFAULT_DELIMITED_TEXT_READING_CONFIG, maxRecordLength: 10 };
+            const bytes = new TextEncoder().encode('a,b\n1234567890,1234567890\n1,2\n');
+
+            const result = await new Tool(TOOL_CONFIGS).parsePreview(bytes, {
+                dataFormatId: 'dtv',
+                delimitedTextReadingConfig,
+                encodingId: 'utf-8',
+                isComplete: true,
+                valueDelimiterIds: [',']
+            });
+
+            expect(result.parsedRecords).toEqual([['a', 'b']]);
+            expect(result.issues).toHaveLength(1);
+        });
+
+        it('reads a preview with the same settings, and keeps the last record of one that stopped at the record limit', async () => {
+            const delimitedTextReadingConfig = { ...DEFAULT_DELIMITED_TEXT_READING_CONFIG, commentCharacter: '#', recordLimit: 2, skippedLineCount: 1 };
+            const bytes = new TextEncoder().encode('title\n#x\na;b\n1;2\n3;');
+
+            const result = await new Tool(TOOL_CONFIGS).parsePreview(bytes, {
+                dataFormatId: 'dtv',
+                delimitedTextReadingConfig,
+                encodingId: 'utf-8',
+                isComplete: false,
+                valueDelimiterIds: [',', ';']
+            });
+
+            expect(result).toMatchObject({
+                issues: [],
+                parsedRecords: [
+                    ['a', 'b'],
+                    ['1', '2']
+                ],
+                valueDelimiterId: ';'
+            });
         });
     });
 

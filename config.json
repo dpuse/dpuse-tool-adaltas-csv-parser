@@ -18,6 +18,18 @@
         "dataFormatIds": [
             "dtv"
         ],
+        "delimitedTextSettingIds": [
+            "commentCharacter",
+            "emptyLines",
+            "quotes",
+            "recordDelimiter",
+            "recordLength",
+            "recordLimit",
+            "relaxedQuotes",
+            "skippedLines",
+            "trimSpaces",
+            "unevenRecords"
+        ],
         "disallowedValueDelimiterCharacters": [
             "\n",
             "\r",
@@ -26,5 +38,5 @@
     },
     "statusId": "alpha",
     "typeId": "tool",
-    "version": "1.0.150"
+    "version": "1.0.151"
 }
